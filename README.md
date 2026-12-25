@@ -16,7 +16,7 @@ Air defence: Off, Light or Full. Guns, missile launchers, radars and searchlight
 
 ## Controls
 
-Mouse steers. `W` faster, `Shift` sprint, `S` brake, `Space` climb, left button fire breath, right button fireball (hold it for a larger one), `N` night vision and thermal imager, `B` thermal palette, `E` look around, `Q` look back, `R` roar, `C` view, `M` map, `H` hide instruments, `Esc` pause. Gamepads work too.
+Mouse steers. `W` faster, `Shift` sprint, `S` brake, `Space` climb, left button fire breath, right button fireball (hold it for a larger one), `N` night vision and thermal imager, `B` thermal palette, left `Alt` or `E` look around, `Q` look back, `R` roar, `C` view, `M` map, `H` hide instruments, `Esc` pause. Gamepads work too.
 
 ## What is real and what is not
 
