@@ -28,7 +28,7 @@ export function buildGame() {
   fireOn.land = (p, n) => { if (n > 0) wake(); };
 }
 const live = () => game.state === 'play', archesDown = () => bridge.arch.every(a => a.state === 2);
-function wake() { if (!live() || !air.hold) return; air.hold = false; game.broken = true; if (air.level) game.ui?.toast('The air defence is awake', 'Fly low over the water to shake off missiles'); }
+function wake() { if (!live()) return; game.broken = true; if (!air.hold) return; air.hold = false; if (air.level) game.ui?.toast('The air defence is awake', 'Fly low over the water to shake off missiles'); }
 function gain(p, name) { if (!live()) return; const s = game.mode === 'break'; if (s) { game.combo = game.comboT > 0 ? Math.min(game.combo + 1, 10) : 1; game.comboT = 7; const q = p * game.combo * KA[air.level]; game.score += q; if (name) game.ui?.toast(name, `+${num(q)}${game.combo > 1 ? `  chain \u00d7${game.combo}` : ''}`); } else if (name) game.ui?.toast(name, ''); }
 const clearAll = () => { shots.length = 0; game.targets = []; game.works = 0; game.fire = 0; game.bot = null; F.botW = F.botB = F.botS = false; game.cine = null; game.result = null; F.control = true; U.uMist.value = 0; game.hourTo = null; game.slowT = 0; game.charge = 0; game.fall = 0; game.fallT = 0; if (game.broken) { repairBridge(); game.broken = false; } };
 export function setHour(h) { setTime(h); game.hour = h; }
