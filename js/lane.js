@@ -1,0 +1,12 @@
+// The ship canal: positions along the lane for ships and place names, plus the shared boat hull builder.
+import { clamp, lerp } from './core.js';
+import { world } from './world.js';
+
+export function initLane() { const l = world.vec.lane, c = [0]; for (let i = 1; i < l.length; i++) c.push(c[i - 1] + Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1])); world.laneCum = c; world.laneLen = c[c.length - 1]; }
+export function laneAt(s) { const c = world.laneCum, l = world.vec.lane; s = clamp(s, 0, world.laneLen - 1); let a = 0, b = c.length - 1; while (b - a > 1) { const m = (a + b) >> 1; if (c[m] <= s) a = m; else b = m; } const t = (s - c[a]) / (c[b] - c[a]); return { x: lerp(l[a][0], l[b][0], t), z: lerp(l[a][1], l[b][1], t) }; }
+export function laneNear(x, z) { const l = world.vec.lane, c = world.laneCum; let b = 1e18, s = 0; for (let i = 0; i < l.length; i++) { const d = (l[i][0] - x) ** 2 + (l[i][1] - z) ** 2; if (d < b) { b = d; s = c[i]; } } return s; }
+export function hull(b, L, W, D, draft, top, low, sheer = .12, bow = .30, stern = .10) {
+  const n = 18, m = 6, sec = []; for (let i = 0; i <= n; i++) { const t = i / n, z = lerp(-L / 2, L / 2, t); const f = t < bow ? Math.pow(Math.sin(t / bow * Math.PI / 2), .72) : t > 1 - stern ? lerp(1, .72, (t - 1 + stern) / stern) : 1; const y1 = D + D * sheer * (Math.pow(1 - Math.min(t / .35, 1), 2) * 1.6 + Math.pow(Math.max(t - .8, 0) / .2, 2) * .5), r = []; for (let j = 0; j <= m; j++) { const v = j / m, y = lerp(-draft, y1, v), w = W / 2 * f * (v < .25 ? lerp(.78, 1, v / .25) : 1) * (1 + (t < bow ? .12 * v * (1 - t / bow) : 0)); r.push([w, y, z - (1 - f) * v * L * .035]); } sec.push(r); }
+  for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const c = sec[i][j][1] < .4 && j < 2 ? low : top; b.set(8, ...c); const a = sec[i][j], e = sec[i + 1][j], g = sec[i + 1][j + 1], h = sec[i][j + 1]; b.quad(a, h, g, e); b.quad([-a[0], a[1], a[2]], [-e[0], e[1], e[2]], [-g[0], g[1], g[2]], [-h[0], h[1], h[2]]); }
+  for (let i = 0; i < n; i++) { const a = sec[i][m], e = sec[i + 1][m]; b.set(9, .20, .15, .10).quad([a[0], a[1] - .3, a[2]], [-a[0], a[1] - .3, a[2]], [-e[0], e[1] - .3, e[2]], [e[0], e[1] - .3, e[2]]); } const s = sec[n]; b.set(8, ...top); for (let j = 0; j < m; j++) b.quad([s[j][0], s[j][1], s[j][2]], [s[j + 1][0], s[j + 1][1], s[j + 1][2]], [-s[j + 1][0], s[j + 1][1], s[j + 1][2]], [-s[j][0], s[j][1], s[j][2]]); return sec;
+}
