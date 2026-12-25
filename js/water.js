@@ -38,14 +38,16 @@ function buildSea() {
       vec4 q = viewMatrix * vec4(vW, 1.); vD = -q.z; gl_Position = projectionMatrix * q; }`,
     fragmentShader: ALL + WAVE + /* glsl */`uniform sampler2D uDepthTex, uSceneTex; uniform mat4 uPV; in vec3 vW; in float vD; out vec4 o;
     vec4 ssr(vec3 p, vec3 R, float d, float j){
-      float t = d * .012 + .4, st = t; vec3 q; 
+      float t = d * .012 + .4, st = t, w = (uPV * vec4(p, 1.)).w; vec3 q; 
       for (int i = 0; i < 26; i++){ q = p + R * (t + st * j); vec4 c = uPV * vec4(q, 1.); if (c.w < .1) break; vec2 u = c.xy / c.w * .5 + .5; if (u.x < 0. || u.x > 1. || u.y > 1. || u.y < 0.) break; float z = linDepth(textureLod(uDepthTex, u, 0.).r);
-        if (c.w > z && c.w - z < st * 2.2 + z * .012) { float a = t - st, b = t; for (int k = 0; k < 4; k++){ float mm = (a + b) * .5; vec4 cc = uPV * vec4(p + R * mm, 1.); vec2 uu = cc.xy / cc.w * .5 + .5; if (cc.w > linDepth(textureLod(uDepthTex, uu, 0.).r)) { b = mm; u = uu; } else a = mm; }
+        float near = min(w, c.w) * .92 - min(st * 2.2, 40.) - z * .012; w = c.w; // whatever is nearer than this only covers the ray on the screen: the dragon, a span in front
+        if (c.w > 60000.) break; // the open sky comes from the panorama, which has the clouds in it
+        if (c.w > z && z > near) { float a = t - st, b = t; for (int k = 0; k < 4; k++){ float mm = (a + b) * .5; vec4 cc = uPV * vec4(p + R * mm, 1.); vec2 uu = cc.xy / cc.w * .5 + .5; float zz = linDepth(textureLod(uDepthTex, uu, 0.).r); if (cc.w > zz && zz > near) { b = mm; u = uu; } else a = mm; }
           vec2 e = smoothstep(vec2(0), vec2(.09, .06), u) * smoothstep(vec2(0), vec2(.09, .06), 1. - u); vec2 k = vec2(1.6, 5.) / uRes; vec3 q0 = textureLod(uSceneTex, u + k * vec2(.5, 1.), 0.).rgb + textureLod(uSceneTex, u + k * vec2(-1., .4), 0.).rgb + textureLod(uSceneTex, u + k * vec2(1., -.4), 0.).rgb + textureLod(uSceneTex, u - k * vec2(.5, 1.), 0.).rgb; return vec4(q0 * .25, e.x * e.y); }
         st *= 1.28; t += st; }
       return vec4(0); }
     void main(){
-      vec2 su = gl_FragCoord.xy / uRes; float zs = linDepth(texture(uDepthTex, su).r); if (zs < vD) discard;
+      vec2 su = gl_FragCoord.xy / uRes; float zs = linDepth(texture(uDepthTex, su).r); float dz1 = min(fwidth(vD), vD * .19); if (zs < vD - dz1 * .8) discard; // far away one pixel spans tens of metres, so a shallow bed must not win over the surface
       vec3 V = uCam - vW; float d = length(V); V /= d; vec2 p = vW.xz; float sd = -coastDist(p); if (sd < -3. - d * .002) discard; float A = seaAmp(p) * mix(.35, 1., smoothstep(2., 26., sd));
       float gust = .55 + .9 * texture(uNoise, p / 2300. + uTime * .0011).r; A *= gust;
       vec4 w0 = texture(uW0, p / 211.), w1 = texture(uW1, M1 * p / 37.), w2 = texture(uW2, p / 6.4), w3 = texture(uW2, M1 * p / 17.9 + .3);
@@ -62,7 +64,7 @@ function buildSea() {
       vec3 H = normalize(V + uSunDir); float nh = max(dot(N, H), 0.), nl = max(uSunDir.y, 0.); float D = ggx(nh, max(al, .045)); vec3 spec = uSunCol * sh * D * (.02 + .98 * pow(1. - max(dot(H, V), 0.), 5.)) / (4. * max(dot(H, V), .12)) * smoothstep(0., .06, uSunDir.y + .03); spec = min(spec, vec3(120.));
       // body colour: in-scatter plus whatever is visible on the bottom
       vec3 amb = irr(vec3(0, 1, 0)), light = amb + uSunCol * nl * mix(.35, 1., sh); vec3 sat = satAt(p, d); vec3 deep = seaDeep(sat, sd) * light / PI; float crest = clamp(w0.x * .7 + w1.x * 1.6, 0., 1.) * A; deep += vec3(.010, .085, .072) * crest * (uSunCol * pow(max(dot(-V, uSunDir), 0.), 3.) * sh * .16 + light * .05);
-      float path = max(zs - vD, 0.) / max(dot(V, vec3(0)) + 1., 1.); vec2 ru = su + N.xz * .02 * min(path, 3.) / max(d * .05, 1.); if (linDepth(texture(uDepthTex, ru).r) < vD) ru = su; vec3 bed = texture(uSceneTex, ru).rgb; vec3 T = exp(-vec3(1.45, .74, .80) * path); vec3 body = mix(deep, bed, T * step(zs, 60000.));
+      float path = max(zs - vD + dz1 * .5, 0.) / max(dot(V, vec3(0)) + 1., 1.); vec2 ru = su + N.xz * .02 * min(path, 3.) / max(d * .05, 1.); if (linDepth(texture(uDepthTex, ru).r) < vD) ru = su; vec3 bed = texture(uSceneTex, ru).rgb; vec3 T = exp(-vec3(1.45, .74, .80) * path); vec3 body = mix(deep, bed, T * step(zs, 60000.));
       vec3 c = mix(body, refl, F) + spec;
       // foam: wakes, shore wash and whitecaps
       float fn = texture(uNoise, p / 7.3 + s * .05).a, fb = texture(uNoise, p / 23. - uTime * .004).b; float shore = (1. - smoothstep(0., 9., sd + (fb - .5) * 9.)) * (.45 + .55 * sin(sd * .9 + uTime * 1.1 + fb * 9.)) * step(0., sd) * (.35 + .8 * A); float cap = smoothstep(.62, 1.05, (w0.w * 1.2 + w1.w) * A * 2.1 + (fb - .5) * .35) * smoothstep(.55, .95, A);
@@ -86,14 +88,16 @@ function buildLakes() {
       vec4 q = viewMatrix * vec4(vW, 1.); vD = -q.z; gl_Position = projectionMatrix * q; }`,
     fragmentShader: ALL + WAVE + /* glsl */`uniform sampler2D uDepthTex, uSceneTex; uniform mat4 uPV; in vec3 vW; in float vD; out vec4 o;
     vec4 ssr(vec3 p, vec3 R, float d, float j){
-      float t = d * .012 + .4, st = t; vec3 q; 
+      float t = d * .012 + .4, st = t, w = (uPV * vec4(p, 1.)).w; vec3 q; 
       for (int i = 0; i < 26; i++){ q = p + R * (t + st * j); vec4 c = uPV * vec4(q, 1.); if (c.w < .1) break; vec2 u = c.xy / c.w * .5 + .5; if (u.x < 0. || u.x > 1. || u.y > 1. || u.y < 0.) break; float z = linDepth(textureLod(uDepthTex, u, 0.).r);
-        if (c.w > z && c.w - z < st * 2.2 + z * .012) { float a = t - st, b = t; for (int k = 0; k < 4; k++){ float mm = (a + b) * .5; vec4 cc = uPV * vec4(p + R * mm, 1.); vec2 uu = cc.xy / cc.w * .5 + .5; if (cc.w > linDepth(textureLod(uDepthTex, uu, 0.).r)) { b = mm; u = uu; } else a = mm; }
+        float near = min(w, c.w) * .92 - min(st * 2.2, 40.) - z * .012; w = c.w; // whatever is nearer than this only covers the ray on the screen: the dragon, a span in front
+        if (c.w > 60000.) break; // the open sky comes from the panorama, which has the clouds in it
+        if (c.w > z && z > near) { float a = t - st, b = t; for (int k = 0; k < 4; k++){ float mm = (a + b) * .5; vec4 cc = uPV * vec4(p + R * mm, 1.); vec2 uu = cc.xy / cc.w * .5 + .5; float zz = linDepth(textureLod(uDepthTex, uu, 0.).r); if (cc.w > zz && zz > near) { b = mm; u = uu; } else a = mm; }
           vec2 e = smoothstep(vec2(0), vec2(.09, .06), u) * smoothstep(vec2(0), vec2(.09, .06), 1. - u); vec2 k = vec2(1.6, 5.) / uRes; vec3 q0 = textureLod(uSceneTex, u + k * vec2(.5, 1.), 0.).rgb + textureLod(uSceneTex, u + k * vec2(-1., .4), 0.).rgb + textureLod(uSceneTex, u + k * vec2(1., -.4), 0.).rgb + textureLod(uSceneTex, u - k * vec2(.5, 1.), 0.).rgb; return vec4(q0 * .25, e.x * e.y); }
         st *= 1.28; t += st; }
       return vec4(0); }
     void main(){
-      vec2 su = gl_FragCoord.xy / uRes; float zs = linDepth(texture(uDepthTex, su).r); if (zs < vD) discard;
+      vec2 su = gl_FragCoord.xy / uRes; float zs = linDepth(texture(uDepthTex, su).r); float dz1 = min(fwidth(vD), vD * .19); if (zs < vD - dz1 * .8) discard; // far away one pixel spans tens of metres, so a shallow bed must not win over the surface
       vec3 V = uCam - vW; float d = length(V); V /= d; vec2 p = vW.xz; float sd = -coastDist(p); if (sd < -1.6 || waterL(p) < .06) discard; float A = seaAmp(sd) * mix(.45, 1., smoothstep(1., 14., sd));
       float gust = .45 + 1.1 * texture(uNoise, p / 410. + uTime * .006).r; A *= gust;
       vec4 w0 = texture(uW0, p / 211.), w1 = texture(uW1, M1 * p / 37.), w2 = texture(uW2, p / 6.4), w3 = texture(uW2, M1 * p / 17.9 + .3);
@@ -110,7 +114,7 @@ function buildLakes() {
       vec3 H = normalize(V + uSunDir); float nh = max(dot(N, H), 0.), nl = max(uSunDir.y, 0.); float D = ggx(nh, max(al, .045)); vec3 spec = uSunCol * sh * D * (.02 + .98 * pow(1. - max(dot(H, V), 0.), 5.)) / (4. * max(dot(H, V), .12)) * smoothstep(0., .06, uSunDir.y + .03); spec = min(spec, vec3(120.));
       // body colour: in-scatter plus whatever is visible on the bottom
       vec3 amb = irr(vec3(0, 1, 0)), light = amb + uSunCol * nl * mix(.35, 1., sh); vec3 sat = satAt(p, d); vec3 deep = mix(vec3(.018, .034, .030), sat * .85, .6) * light / PI; float crest = clamp(w0.x * .7 + w1.x * 1.6, 0., 1.) * A; deep += vec3(.020, .050, .028) * crest * (uSunCol * pow(max(dot(-V, uSunDir), 0.), 3.) * sh * .16 + light * .05);
-      float path = max(zs - vD, 0.) / max(dot(V, vec3(0)) + 1., 1.); vec2 ru = su + N.xz * .02 * min(path, 3.) / max(d * .05, 1.); if (linDepth(texture(uDepthTex, ru).r) < vD) ru = su; vec3 bed = texture(uSceneTex, ru).rgb; vec3 T = exp(-vec3(1.5, 1.0, 1.2) * path); vec3 body = mix(deep, bed, T * step(zs, 60000.));
+      float path = max(zs - vD + dz1 * .5, 0.) / max(dot(V, vec3(0)) + 1., 1.); vec2 ru = su + N.xz * .02 * min(path, 3.) / max(d * .05, 1.); if (linDepth(texture(uDepthTex, ru).r) < vD) ru = su; vec3 bed = texture(uSceneTex, ru).rgb; vec3 T = exp(-vec3(1.5, 1.0, 1.2) * path); vec3 body = mix(deep, bed, T * step(zs, 60000.));
       vec3 c = mix(body, refl, F) + spec;
       float fn = texture(uNoise, p / 7.3 + s * .05).a, foam = clamp(wk.x, 0., 1.); foam *= smoothstep(.72 - foam * .72, .95 - foam * .5, 1. - fn * .8); vec3 fc = vec3(.72, .76, .78) / PI * (amb + uSunCol * max(dot(N, uSunDir), 0.) * sh); c = mix(c, fc, clamp(foam, 0., .85));
       { vec3 fl = fireLight(vec3(.10, .13, .14), vW, N); c += fl; }
